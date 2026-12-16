@@ -57,6 +57,8 @@ const results = await Promise.all([
     headers: { "strict-transport-security": "max-age=", "access-control-allow-origin": "*" },
   }),
   ...pages.filter((path) => path !== "/").map((path) => check(path, html)),
+  // Insightflare requests this path directly, even when the page links to an SVG.
+  check("/favicon.ico", { status: 200, type: "image/" }),
   check("/llms.txt", { status: 200, type: "text/plain" }),
   check("/llms-full.txt", { status: 200, type: "text/plain" }),
   check("/guide/getting-started.md", { status: 200, type: "text/markdown" }),
