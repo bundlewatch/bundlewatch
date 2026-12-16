@@ -51,9 +51,7 @@ export const shared = defineConfig({
       "script",
       {
         defer: "",
-        src: "https://api.pirsch.io/pa.js",
-        id: "pianjs",
-        "data-code": "LcBZ8OPau2j6wcWCBM7ljbz563wxHEYj",
+        src: "https://insightflare.bytebench.ca/script.js?siteId=fb7c8285-7d71-4cdb-8cfd-0601ed624dfa",
       },
     ],
   ],
