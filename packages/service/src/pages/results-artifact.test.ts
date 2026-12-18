@@ -86,3 +86,25 @@ test('limits long lists, keeping failures, near limits and whole-report totals',
   assert.match(page, /failed\.js.*at-limit\.js.*Showing 200 files/s);
   assert.match(renderResultsPage({ payload: data }), /All 302 files/);
 });
+
+test('counts all unchanged files and says how many fit in the report', () => {
+  const data = payload(
+    Array.from({ length: 500 }, (_, i) => measured(`${i}.js`, i < 10 ? 2 : 1, 1)),
+  );
+  const artifact = renderResultsArtifact(data);
+  assert.ok(artifact.includes('<summary>490 files didn’t change (190 shown)</summary>'));
+  assert.ok(!artifact.includes('200.js'));
+  assert.ok(
+    renderResultsPage({ payload: data }).includes('<summary>490 files didn’t change</summary>'),
+  );
+});
+
+test('reports unchanged files even when only changed rows fit', () => {
+  const data = payload([
+    ...Array.from({ length: 200 }, (_, i) => measured(`${i}.js`, 2, 1)),
+    measured('unchanged.js', 1, 1),
+  ]);
+  const page = renderResultsArtifact(data);
+  assert.ok(page.includes('1 file didn’t change (0 shown)'));
+  assert.ok(!page.includes('<summary>1 file didn’t change'));
+});

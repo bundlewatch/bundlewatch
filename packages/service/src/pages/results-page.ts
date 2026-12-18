@@ -333,23 +333,32 @@ const allFiles = (view: ReportView, truncated: boolean): SafeHtml => {
     </details>`;
 };
 
-const changes = (view: ReportView): SafeHtml => {
+const unchangedFiles = (files: FileView[], total: number, open: boolean): SafeHtml | '' => {
+  if (total === 0) return '';
+  const shown = files.length < total ? ` (${files.length} shown)` : '';
+  const summary = `${plural(total, 'file', 'files')} didn’t change${shown}`;
+  if (files.length === 0) return html`<p class="quiet">${summary}</p>`;
+  return html`<details${open ? html` open` : ''}><summary>${summary}</summary>
+        <ul class="quiet">${files.map(
+          (file) =>
+            html`<li><b>${file.name}</b> ${file.dir} · ${bytes(file.size)}, ${quietLimit(file)}</li>`,
+        )}</ul>
+    </details>`;
+};
+
+const changes = (view: ReportView, rows: FileView[]): SafeHtml => {
   const changed: [FileView, number][] = [];
   const same: FileView[] = [];
-  for (const file of view.files) {
+  for (const file of rows) {
     if (file.change === 0) same.push(file);
     else if (file.change !== null) changed.push([file, file.change]);
   }
   changed.sort(([, a], [, b]) => Math.abs(b) - Math.abs(a));
   const scale = Math.max(1, ...changed.map(([, change]) => Math.abs(change)));
-  const unchanged =
-    same.length > 0 &&
-    html`<details${changed.length === 0 ? html` open` : ''}><summary>${same.length === 1 ? '1 file didn’t change' : `${same.length} files didn’t change`}</summary>
-        <ul class="quiet">${same.map(
-          (file) =>
-            html`<li><b>${file.name}</b> ${file.dir} · ${bytes(file.size)}, ${quietLimit(file)}</li>`,
-        )}</ul>
-    </details>`;
+  const totalSame =
+    rows.length === view.files.length
+      ? same.length
+      : view.files.filter((file) => file.change === 0).length;
   return html`
     ${
       changed.length > 0 &&
@@ -357,7 +366,7 @@ const changes = (view: ReportView): SafeHtml => {
     <ol class="rows">${changed.map(([file, change]) => changeRow(file, change, scale))}
     </ol>`
     }
-    ${unchanged}
+    ${unchangedFiles(same, totalSame, changed.length === 0)}
   `;
 };
 
@@ -409,7 +418,7 @@ export const reportBody = (
     ${
       rows.length > 0 &&
       html`<section>
-      ${view.hasBaseline ? changes(visible) : sizes(visible)}
+      ${view.hasBaseline ? changes(view, rows) : sizes(visible)}
       ${allFiles(visible, truncated)}
     </section>`
     }`;
