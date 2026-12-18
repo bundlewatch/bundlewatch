@@ -24,6 +24,14 @@ if (results.status === STATUSES.FAIL) {
 
 与 CLI 不同，它接受空的 `files`。此时不会测量任何文件，结果为 `'pass'`，但带 token 的跟踪分支构建仍会保存，从而用一个空基准替换原有基准。
 
+## JSON 报告 {#json-report}
+
+在第二个参数中指定新文件的路径，即可导出 [JSON 报告](./cli.md#json-report)。返回结果保持不变。TypeScript 用户可以导入 `BundlewatchReport` 类型来表示文件内容。
+
+```js
+const results = await bundlewatch(config, { reportJson: 'sizes.json' })
+```
+
 ## CommonJS {#commonjs}
 
 在 CommonJS 代码中，请使用 `default` 导出：
@@ -94,6 +102,7 @@ const { STATUSES } = require('bundlewatch')
 | `FileConfig`        | `files` 中的一项                                 |
 | `CiConfig`          | `ci` 对象                                        |
 | `BundlewatchResult` | `bundlewatch()` 的返回结果，参见 [结果](#result) |
+| `BundlewatchReport` | 导出的 [JSON 报告](#json-report)                 |
 | `FileResult`        | `fullResults` 中的一项                           |
 | `Status`            | `'pass'`、`'warn'`、`'fail'` 或 `'removed'`      |
 

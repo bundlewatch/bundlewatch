@@ -21,6 +21,7 @@ Usage: bundlewatch [options] <filePathGlobs ...>
 | `--compression [compression]` | 命令行中指定的文件所用的压缩方式：`gzip`（默认）、`brotli` 或 `none`。                                                                                                                                                  |
 | `--normalize [regex]`         | 为命令行中指定的文件设置 [`normalizeFilenames`](./configuration.md#normalizefilenames)。                                                                                                                                |
 | `--no-compare`                | 只检查体积限制，不请求基准分支的基准，也不与之对比。对所有配置来源都会设置 [`compare: false`](./configuration.md#compare)。需要 BundleWatch 1.2.0 或更高版本。                                                          |
+| `--report-json <path>`        | 将[JSON 报告](#json-report)写入新文件，即使体积检查失败也会生成报告。                                                                                                                                                   |
 | `-V, --version`               | 输出版本号                                                                                                                                                                                                              |
 | `-h, --help`                  | 输出使用说明                                                                                                                                                                                                            |
 
@@ -30,6 +31,28 @@ Usage: bundlewatch [options] <filePathGlobs ...>
 - 不带值时：有文件 glob 时，`--max-size` 表示不限制体积，`--compression` 或 `--normalize` 会让运行报错停止。没有文件 glob 时，`--config` 会让运行报错停止。
 - `--` 表示选项结束：之后的每个参数都是 glob。
 - 未知选项会输出 `unknown option '…'` 并以退出码 1 退出。
+
+## JSON 报告 {#json-report}
+
+先运行 `npx bundlewatch --help` 确认支持 `--report-json`。BundleWatch 1.2.0 及更早版本没有此选项。
+
+```sh
+npx bundlewatch --report-json sizes.json
+```
+
+指定相对于当前目录的新文件路径或绝对路径。父目录必须已存在。再次运行前，请删除原文件或换一个新路径。BundleWatch 只测量一次，文件超出限制也会生成报告。配置错误时不生成报告。导出失败时会发出警告，体积检查的退出码保持不变。
+
+[Node.js API](./nodejs.md#json-report) 也支持导出相同格式的 `BundlewatchReport`。
+
+| 字段                             | 版本 1 的内容                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `version`                        | 数字 `1`                                                                                                                      |
+| `compare`                        | 是否启用了对比。启用后仍可能没有可用的基准。                                                                                  |
+| `payload.details`                | 可选的应用前缀 `prefix` 和对比分支 `repoBranchBase`                                                                           |
+| `payload.results`                | [结果](./nodejs.md#result)中的 `status`、`summary` 和 `fullResults`，省略各文件的 `message`，无限制的体积上限用 `null` 表示   |
+| `headSha`、`baseSha`、`buildSha` | 仅限 GitHub Actions 的 `pull_request` 事件。分别为 PR 源分支提交、目标分支提交和工作流的 `GITHUB_SHA`（通常为测试合并提交）。 |
+
+报告包含文件路径和测量错误，省略托管结果链接、凭据和文件内容。在 GitHub Actions 中，成功写入后会设置步骤输出 `report=true`。上传前请检查此输出，避免导出失败时上传旧报告。
 
 ## 示例 {#examples}
 

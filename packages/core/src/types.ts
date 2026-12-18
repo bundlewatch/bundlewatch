@@ -56,15 +56,17 @@ export type ResultsPayload = {
   results: AnalyzeResult;
 };
 
-/** JSON passed from the PR size check to the trusted report publisher. */
-export type PullRequestReport = {
+/** JSON size report. Only GitHub Actions pull_request builds include the three revisions. */
+export type BundlewatchReport = {
   version: 1;
-  headSha: string;
-  baseSha: string;
-  buildSha: string;
+  headSha?: string;
+  baseSha?: string;
+  buildSha?: string;
   compare: boolean;
   payload: ResultsPayload;
 };
+
+export type PullRequestReport = Required<BundlewatchReport>;
 
 /** Body of `POST /store/lookup`. */
 export type LookupRequest = {

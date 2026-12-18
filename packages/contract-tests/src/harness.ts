@@ -169,7 +169,6 @@ export const runCli = async (
   cwd: string,
   args: string[],
   env: Record<string, string>,
-  entry: string = NEW_CLI,
 ): Promise<Outcome> => {
   world.captured.length = 0;
   // 0.x's axios sends HTTPS requests to an HTTP proxy as absolute URLs,
@@ -181,7 +180,10 @@ export const runCli = async (
       : { https_proxy: world.url, HTTPS_PROXY: world.url };
   const child = spawn(
     cli === 'new' ? (process.env.BUNDLEWATCH_TEST_NODE ?? process.execPath) : process.execPath,
-    [cli === 'new' ? entry : cli === 'legacy' ? LEGACY_CLI : (LEGACY_CLIS[cli] as string), ...args],
+    [
+      cli === 'new' ? NEW_CLI : cli === 'legacy' ? LEGACY_CLI : (LEGACY_CLIS[cli] as string),
+      ...args,
+    ],
     {
       cwd,
       env: {

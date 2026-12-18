@@ -5,7 +5,6 @@ import { after, before, test } from 'node:test';
 
 import { createProject, runCli, startWorld, type World } from './harness.ts';
 
-const script = path.resolve(import.meta.dirname, '../../bundlewatch/scripts/check-size.ts');
 let world: World;
 before(async () => {
   world = await startWorld();
@@ -40,7 +39,12 @@ const fixture = (maxSize: string) => {
     GITHUB_OUTPUT: path.join(cwd, 'outputs'),
     BUNDLEWATCH_GITHUB_TOKEN: 'private-token',
   };
-  return { cwd, env, report, collect: () => runCli('new', world, cwd, [report], env, script) };
+  return {
+    cwd,
+    env,
+    report,
+    collect: () => runCli('new', world, cwd, ['--report-json', report], env),
+  };
 };
 
 for (const maxSize of ['10B', '1B']) {
@@ -115,6 +119,14 @@ test('invalid event JSON warns without printing its contents', async () => {
   assert.equal(existsSync(env.GITHUB_OUTPUT), false);
   assert.match(outcome.stderr.join(' '), /GITHUB_EVENT_PATH.*SyntaxError/);
   assert.doesNotMatch(outcome.stderr.join(' '), /private-event-data/);
+});
+
+test('a partial PR event cannot produce a report with missing revisions', async () => {
+  const { env, report, collect } = fixture('10B');
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ pull_request: { head: { sha: 'head' } } }));
+  assert.equal((await collect()).status, 0);
+  assert.equal(existsSync(report), false);
+  assert.equal(existsSync(env.GITHUB_OUTPUT), false);
 });
 
 test('an invalid configuration fails without an upload', async () => {

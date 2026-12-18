@@ -62,6 +62,23 @@ describe('bundlewatch CLI', () => {
     assert.equal(status, 0);
     assert.match(output, /Usage: bundlewatch \[options\] <filePathGlobs \.\.\.>/);
     assert.match(output, /--no-compare {2,}check size limits without comparing with a baseline/);
+    assert.match(output, /--report-json <path>/);
+  });
+
+  test('writes a local report relative to cwd without any GitHub metadata', () => {
+    const cwd = project();
+    const args = ['--no-compare', '--max-size', '1MB', './*.jpg'];
+    const expected = run(cwd, args);
+    assert.equal(expected.status, 0);
+    assert.deepEqual(run(cwd, ['--report-json=sizes.json', ...args]), expected);
+    const report = JSON.parse(read(cwd, 'sizes.json'));
+    assert.deepEqual(Object.keys(report).toSorted(), ['compare', 'payload', 'version']);
+    assert.equal(report.compare, false);
+    assert.equal(report.payload.results.fullResults.length, 2);
+    assert.equal(report.payload.results.status, 'pass');
+    const failed = run(cwd, ['--report-json', 'missing/sizes.json', ...args]);
+    assert.equal(failed.status, 0);
+    assert.match(failed.output, /\[WARNING\] Could not export.*ENOENT/);
   });
 
   test('fails without configuration, even outside a package', () => {
