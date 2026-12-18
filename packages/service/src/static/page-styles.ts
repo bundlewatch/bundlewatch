@@ -8,7 +8,7 @@ import { FONT_FACES } from './fonts.ts';
 
 const MONO = `'Source Code Pro', ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
 
-export const PAGE_CSS: string = `${FONT_FACES}
+export const PAGE_STYLES: string = `
 :root {
     --navy: #000051;
     --orange: #d54400;
@@ -708,3 +708,5 @@ footer .sha {
     }
 }
 `;
+
+export const PAGE_CSS: string = FONT_FACES + PAGE_STYLES;
