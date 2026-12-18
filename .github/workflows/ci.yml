@@ -121,7 +121,30 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter bundlewatch build
       - name: Check the CLI's own size with the CLI
+        if: github.event_name == 'push'
         working-directory: packages/bundlewatch
         run: node dist/cli.js
         env:
           BUNDLEWATCH_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check size and collect PR results
+        if: github.event_name == 'pull_request'
+        id: measure
+        working-directory: packages/bundlewatch
+        run: node scripts/check-size.ts "$RUNNER_TEMP/bundlewatch-$GITHUB_RUN_ATTEMPT.json"
+        env:
+          BUNDLEWATCH_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Over-budget builds still have a report. Keep the check's exit code.
+      - name: Upload measurements
+        if: >-
+          !cancelled() && steps.measure.outputs.report == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/bundlewatch-${{ github.run_attempt }}.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 1

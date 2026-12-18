@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 
-import { type FileResult, STATUSES } from '@bundlewatch/core';
-
 import { ArgumentError, parseCliArgs, UPDATE_MAX_SIZES } from './args.ts';
 import { ValidationError } from './errors.ts';
 import bundlewatch from './index.ts';
 import { loadConfig } from './load-config.ts';
 import { logger, paint } from './logger.ts';
+import { printReport } from './print-report.ts';
 import { updateMaxSizes } from './update-max-sizes.ts';
 import { VERSION } from './version.ts';
 
@@ -43,23 +42,6 @@ Commands:
      $ bundlewatch ${UPDATE_MAX_SIZES} --write
 `;
 
-const printResults = (fullResults: FileResult[]): void => {
-  logger.log('');
-  for (const result of fullResults) {
-    const filePath = `${paint('italic', result.filePath)}:`;
-    if (result.error) {
-      logger.log(`${paint('red', 'ERROR')} ${filePath} ${result.error}`);
-    } else if (result.status === STATUSES.FAIL) {
-      logger.log(`${paint('redBright', 'FAIL')} ${filePath} ${result.message}`);
-    } else if (result.status === STATUSES.WARN) {
-      logger.log(`${paint('yellowBright', 'WARN')} ${filePath} ${result.message}`);
-    } else {
-      logger.log(`${paint('greenBright', 'PASS')} ${filePath} ${result.message}`);
-    }
-  }
-  logger.log('');
-};
-
 const main = async (argv: string[]): Promise<number> => {
   // Only as the first argument: `./update-max-sizes` or `-- update-max-sizes`
   // still checks a file with that name.
@@ -93,30 +75,7 @@ const main = async (argv: string[]): Promise<number> => {
     return 1;
   }
 
-  const results = await bundlewatch(config);
-
-  if (results.url) {
-    logger.log('');
-    logger.log(`${paint('cyanBright', 'Result breakdown at:')} ${results.url}`);
-  }
-  printResults(results.fullResults);
-
-  if (results.status === STATUSES.FAIL) {
-    logger.log(paint('redBright', 'bundlewatch FAIL'));
-    logger.log(results.summary);
-    logger.log('');
-    return 1;
-  }
-  if (results.status === STATUSES.WARN) {
-    logger.log(paint('redBright', 'bundlewatch WARN'));
-    logger.log(results.summary);
-    logger.log('');
-    return 0;
-  }
-  logger.log(paint('greenBright', 'bundlewatch PASS'));
-  logger.log(results.summary);
-  logger.log('');
-  return 0;
+  return printReport(await bundlewatch(config));
 };
 
 try {
