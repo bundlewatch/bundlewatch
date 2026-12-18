@@ -2068,8 +2068,8 @@ packages:
   search-insights@2.17.3:
     resolution: {integrity: sha512-RQPdCYTa8A68uM2jwxoY842xDhvx3E5LFL1LxvxCNMev4o5mLuokczhzjAgGwUZBAmOKZknArSxLKmXtIi2AxQ==}
 
-  semver@5.7.1:
-    resolution: {integrity: sha512-sauaDf/PZdVgrLTNYHRtpXa1iRiKcaebiKQ1BJdpQlWH2lCvexQdX55snPFyK7QzpudqbCI0qXFfOasHdyNDGQ==}
+  semver@5.7.3:
+    resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
     hasBin: true
 
   shiki@2.5.0:
@@ -3751,7 +3751,7 @@ snapshots:
     dependencies:
       hosted-git-info: 2.8.9
       resolve: 1.22.13
-      semver: 5.7.1
+      semver: 5.7.3
       validate-npm-package-license: 3.0.4
 
   obliterator@1.6.1: {}
@@ -3965,7 +3965,7 @@ snapshots:
 
   search-insights@2.17.3: {}
 
-  semver@5.7.1: {}
+  semver@5.7.3: {}
 
   shiki@2.5.0:
     dependencies:
