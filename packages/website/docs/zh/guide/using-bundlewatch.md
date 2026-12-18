@@ -46,6 +46,8 @@ jobs:
 - 仓库、提交、分支和 Pull Request 的目标分支会被自动检测，包括仓库的默认分支。在 Pull Request 上，状态会报告到 Pull Request 的最新提交。
 - 推送到[跟踪分支](./diffing-against-branches-other-than-master.md#tracked-branches)时，结果会被保存为新的基准。Pull Request 会与其目标分支的基准对比。
 
+如需在 PR 的 **Artifacts** 标签页查看各文件的体积，可以添加 [Pull Request 报告](./pull-request-reports.md)。
+
 ::: info 来自 fork 的 Pull Request
 GitHub 只为来自 fork 的 Pull Request 提供只读 token，因此 BundleWatch 无法在这些 Pull Request 上发布状态，而是会记录一个来自 GitHub 的 `403` 错误。当文件超过 `maxSize` 时，任务仍然会失败。
 :::
