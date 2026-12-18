@@ -236,7 +236,7 @@ const flag = (status: string): SafeHtml | '' => {
 /** Where the limit tick sits in every gauge, so they line up. */
 const TICK = 75;
 /** From here, a file within its limit is flagged as close to it. */
-const NEAR = 0.9;
+export const NEAR = 0.9;
 
 const gauge = (size: number, max: number): SafeHtml => {
   const within = (Math.min(Math.max(size, 0), max) / max) * TICK;
@@ -306,16 +306,16 @@ const sizeRow = (file: FileView): SafeHtml => {
         </li>`;
 };
 
-const quietLimit = (file: FileView): string => {
+export const quietLimit = (file: FileView): string => {
   if (file.max === null) return 'no limit';
   const gap = file.size - file.max;
   if (gap === 0) return `exactly at the ${bytes(file.max)} limit`;
   return `${bytes(Math.abs(gap))} ${gap > 0 ? 'over' : 'under'} the ${bytes(file.max)} limit`;
 };
 
-const allFiles = (view: ReportView): SafeHtml => {
+const allFiles = (view: ReportView, truncated: boolean): SafeHtml => {
   const dash = html`<span class="none">—</span>`;
-  return html`<details><summary>All ${plural(view.files.length, 'file', 'files')}</summary>
+  return html`<details><summary>${truncated ? 'Showing' : 'All'} ${plural(view.files.length, 'file', 'files')}</summary>
         <table>
             <thead><tr><th>File</th><th>Size</th><th>${view.baseBranch ?? 'Base'}</th><th>Change</th><th>Limit</th></tr></thead>
             <tbody>${view.files.map(
@@ -350,7 +350,7 @@ const changes = (view: ReportView): SafeHtml => {
             html`<li><b>${file.name}</b> ${file.dir} · ${bytes(file.size)}, ${quietLimit(file)}</li>`,
         )}</ul>
     </details>`;
-  return html`<section>
+  return html`
     ${
       changed.length > 0 &&
       html`<div class="r cols"><h2>Changes from ${view.baseBranch ?? 'the base branch'}</h2><span class="axis"><span>← smaller</span><span>larger →</span></span><span class="num">Change</span><span class="lim">Limit</span></div>
@@ -358,26 +358,61 @@ const changes = (view: ReportView): SafeHtml => {
     </ol>`
     }
     ${unchanged}
-    ${allFiles(view)}
-</section>`;
+  `;
 };
 
 /** Size against limit; files without a limit go last. */
-const load = (file: FileView): number => (file.max === null ? -1 : file.size / file.max);
+export const budgetRatio = (file: FileView): number =>
+  file.max === null ? -1 : file.size / file.max;
 
 const sizes = (view: ReportView): SafeHtml => {
   const ranked = view.files
     .filter((file) => file.kind !== 'error' && file.kind !== 'removed')
-    .toSorted((a, b) => load(b) - load(a));
-  return html`<section>
+    .toSorted((a, b) => budgetRatio(b) - budgetRatio(a));
+  return html`
     ${
       ranked.length > 0 &&
       html`<div class="r cols"><h2>Size against limit</h2><span class="axis"><span></span><span><span class="legend-cap"></span>limit</span></span><span class="num">Size</span><span class="lim">Limit</span></div>
     <ol class="rows">${ranked.map(sizeRow)}
     </ol>`
     }
-    ${allFiles(view)}
-</section>`;
+  `;
+};
+
+// A standalone report may show a subset of the rows. The verdict and
+// totals always describe the entire check.
+export const reportBody = (
+  view: ReportView,
+  {
+    rows = view.files,
+    notice,
+    alerts,
+  }: {
+    rows?: FileView[];
+    notice?: SafeHtml;
+    alerts?: SafeHtml;
+  } = {},
+): SafeHtml => {
+  const errors = rows.filter((file) => file.kind === 'error');
+  const truncated = rows.length < view.files.length;
+  const visible = { ...view, files: rows };
+  return html`<h1>${flag(view.status)}${headline(view)}</h1>
+    ${notice ?? lede(view)}
+    ${
+      errors.length > 0 &&
+      html`<ul class="errors">${errors.map(
+        (file) =>
+          html`<li><span><span class="path">${file.path}</span> · ${errorText(file.error)}</span></li>`,
+      )}</ul>`
+    }
+    ${alerts}
+    ${
+      rows.length > 0 &&
+      html`<section>
+      ${view.hasBaseline ? changes(visible) : sizes(visible)}
+      ${allFiles(visible, truncated)}
+    </section>`
+    }`;
 };
 
 export const renderResultsPage = ({
@@ -388,26 +423,13 @@ export const renderResultsPage = ({
   serverCommitSha?: string | undefined;
 }): string => {
   const view = toReportView(payload);
-  const errors = view.files.filter((file) => file.kind === 'error');
-  let files: SafeHtml | '' = '';
-  if (view.files.length > 0) files = view.hasBaseline ? changes(view) : sizes(view);
   return page({
     title: `${view.prefix ? `${view.prefix} | ` : ''}${headline(view)} | BundleWatch`,
     // The GitHub status's own words.
     description: view.summary,
     stylesheet: '/static/results-styles.css',
     serverCommitSha,
-    body: html`${crumbs(view)}
-    <h1>${flag(view.status)}${headline(view)}</h1>
-    ${lede(view)}
-    ${
-      errors.length > 0 &&
-      html`<ul class="errors">${errors.map(
-        (file) =>
-          html`<li><span><span class="path">${file.path}</span> · ${errorText(file.error)}</span></li>`,
-      )}</ul>`
-    }
-    ${files}`,
+    body: html`${crumbs(view)}${reportBody(view)}`,
   });
 };
 
