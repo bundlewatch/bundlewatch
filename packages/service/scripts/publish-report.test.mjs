@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+
+import { publishReport } from './publish-report.mjs';
+
+const repository = 'owner/repo';
+const repo = { full_name: repository };
+const token = 'secret-token';
+
+function fixture() {
+  const run = {
+    id: 123,
+    path: '.github/workflows/ci.yml',
+    event: 'pull_request',
+    conclusion: 'success',
+    repository: repo,
+    head_repository: repo,
+    head_sha: 'head',
+    head_branch: 'feature/a',
+    run_attempt: 2,
+    actor: { login: 'author' },
+    pull_requests: [{ number: 17, base: { ref: 'main' } }],
+  };
+  const pr = {
+    state: 'open',
+    user: { login: 'author' },
+    head: { repo, sha: 'head', ref: run.head_branch },
+    base: { repo, sha: 'base', ref: 'main' },
+  };
+  const report = {
+    version: 1,
+    compare: true,
+    headSha: 'head',
+    baseSha: 'base',
+    buildSha: 'merge',
+    payload: {
+      details: {},
+      results: {
+        status: 'pass',
+        summary: 'Passed',
+        fullResults: [
+          {
+            filePath: '<script>bad()</script>',
+            size: 12,
+            maxSize: 15,
+            baseBranchSize: 10,
+            status: 'pass',
+          },
+        ],
+      },
+    },
+  };
+  const artifact = {
+    id: 29,
+    name: 'bundlewatch-2.json',
+    size_in_bytes: 420,
+    workflow_run: { id: 123, head_sha: 'head' },
+  };
+  const latest = { id: 123, run_attempt: 2 };
+  const writes = [];
+  const options = { status: 201 };
+  const storage = 'https://storage.example/measurements';
+  async function request(url, init) {
+    const bytes = options.bytes ?? JSON.stringify(report);
+    if (String(url) === storage) {
+      assert.equal(init.headers, undefined);
+      assert.equal(init.redirect, 'error');
+      return new Response(bytes);
+    }
+    assert.equal(init.headers.authorization, `Bearer ${token}`);
+    assert.equal(init.redirect, 'manual');
+    const root = `https://api.github.com/repos/${repository}`;
+    assert.ok(url.startsWith(root));
+    const path = url.slice(root.length);
+    if (init.method === 'PUT') {
+      writes.push({ path, ...JSON.parse(init.body) });
+      return new Response('{}', { status: options.status });
+    }
+    switch (path) {
+      case '/actions/runs/123/artifacts?name=bundlewatch-2.json': {
+        const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+        const artifacts = options.missing ? [] : [{ digest, ...artifact }];
+        return Response.json({ total_count: artifacts.length, artifacts });
+      }
+      case '/actions/artifacts/29/zip':
+        return new Response(null, { status: 302, headers: { location: storage } });
+      case '/pulls/17':
+        return Response.json(pr);
+      case '/git/ref/pull/17/merge':
+        return Response.json({ object: { sha: 'merge' } });
+      case '/actions/workflows/ci.yml/runs?event=pull_request&branch=feature%2Fa&per_page=1':
+        return Response.json({ workflow_runs: [latest] });
+      default:
+        assert.fail(`Unexpected request ${path}`);
+    }
+  }
+  const publish = () => publishReport({ repository, run, token, request });
+  return { run, pr, latest, artifact, report, options, writes, publish };
+}
+
+test('creates and updates the same HTML artifact, using GitHub for identity', async () => {
+  const { report, publish, writes, options } = fixture();
+  report.payload.details = { repoOwner: 'evil', repoBranchBase: 'wrong', commitSha: 'wrong' };
+  await publish();
+  options.status = 200;
+  await publish();
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], writes[1]);
+  const { path, type, commit_oid, body } = writes[0];
+  assert.equal(path, '/pulls/17/artifacts/bundlewatch');
+  assert.equal(type, 'embedded_html');
+  assert.equal(commit_oid, 'head');
+  assert.match(body, /PR head.*head.*Built.*merge.*Changes from main/s);
+  assert.match(body, /&lt;script&gt;/);
+  assert.doesNotMatch(body, /evil|wrong|<script>|secret-token/);
+});
+
+test('a failed size check still publishes every failure under its prefix', async () => {
+  const { run, report, publish, writes } = fixture();
+  run.conclusion = 'failure';
+  report.payload.details.prefix = 'store';
+  report.payload.results = {
+    status: 'fail',
+    summary: 'failed',
+    fullResults: Array.from({ length: 6 }, (_, i) => ({
+      status: 'fail',
+      filePath: `file-${i}.js`,
+      size: 22,
+      maxSize: 15,
+      baseBranchSize: 0,
+    })),
+  };
+  await publish();
+  assert.equal(writes[0].path, '/pulls/17/artifacts/bundlewatch-store');
+  assert.match(writes[0].body, /6 files are over their limits.*file-5.js/s);
+});
+
+for (const [reason, change] of Object.entries({
+  push: ({ run }) => (run.event = 'push'),
+  'other workflow': ({ run }) => (run.path = '.github/workflows/other.yml'),
+  cancelled: ({ run }) => (run.conclusion = 'cancelled'),
+  fork: ({ run }) => (run.head_repository = { full_name: 'fork/repo' }),
+  Dependabot: ({ pr }) => (pr.user.login = 'dependabot[bot]'),
+  'ambiguous PR': ({ run }) => run.pull_requests.push({ number: 18 }),
+  'missing result': ({ options }) => (options.missing = true),
+  'other run': ({ artifact }) => (artifact.workflow_run.id = 234),
+  expired: ({ artifact }) => (artifact.expired = true),
+  'old attempt': ({ latest }) => latest.run_attempt++,
+  'newer run': ({ latest }) => latest.id++,
+  'closed PR': ({ pr }) => (pr.state = 'closed'),
+  'new head': ({ pr }) => (pr.head.sha = 'next'),
+  'new base': ({ pr }) => (pr.base.sha = 'next'),
+  'wrong head': ({ report }) => (report.headSha = 'other'),
+  'wrong build': ({ report }) => (report.buildSha = 'other'),
+})) {
+  test(`skips ${reason}`, async () => {
+    const context = fixture();
+    change(context);
+    assert.match(await context.publish(), /^Skipped/);
+    assert.deepEqual(context.writes, []);
+  });
+}
+
+for (const [reason, change] of Object.entries({
+  'wrong digest': ({ artifact }) => (artifact.digest = 'wrong'),
+  'large input': ({ options }) => (options.bytes = 'x'.repeat(512 * 1024 + 1)),
+  'invalid JSON': ({ options }) => (options.bytes = 'not json'),
+  'unsupported schema': ({ report }) => report.version++,
+  'invalid prefix': ({ report }) => (report.payload.details.prefix = '../store'),
+  'missing path': ({ report }) => delete report.payload.results.fullResults[0].filePath,
+  'invalid size': ({ report }) => (report.payload.results.fullResults[0].size = -1),
+  'inconsistent verdict': ({ report }) => (report.payload.results.status = 'fail'),
+})) {
+  test(`rejects ${reason} without writing`, async () => {
+    const context = fixture();
+    change(context);
+    await assert.rejects(context.publish());
+    assert.deepEqual(context.writes, []);
+  });
+}
+
+test('publication errors reach the workflow warning handler', async () => {
+  const { options, publish } = fixture();
+  options.status = 403;
+  await assert.rejects(publish(), /GitHub request failed/);
+});
