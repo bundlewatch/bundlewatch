@@ -15,16 +15,21 @@ if (!config.files?.length) throw new Error('Missing bundle size budgets');
 const result = await bundlewatch(config);
 process.exitCode = printReport(result);
 
+let operation = 'read the PR event from GITHUB_EVENT_PATH';
 try {
   const { pull_request: pr } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const headSha = pr.head.sha;
+  const baseSha = pr.base.sha;
+
+  operation = 'build the results payload';
   // Allowlist result fields. The Node API also returns a hosted results URL.
   const { status, summary, fullResults } = result;
   // On stacked PRs the comparison branch can differ from the PR's base ref.
   const { ci, prefix, compare } = resolveConfig(config, { ciWarnings: false });
   const report = {
     version: 1,
-    headSha: pr.head.sha,
-    baseSha: pr.base.sha,
+    headSha,
+    baseSha,
     buildSha: process.env.GITHUB_SHA,
     compare,
     payload: createResultsPayload(
@@ -32,8 +37,15 @@ try {
       { prefix, repoBranchBase: ci.repoBranchBase },
     ),
   };
-  writeFileSync(process.argv[2], JSON.stringify(report), { flag: 'wx' });
+  const json = JSON.stringify(report);
+  operation = 'write the report file';
+  writeFileSync(process.argv[2], json, { flag: 'wx' });
+  operation = 'set the upload flag in GITHUB_OUTPUT';
   appendFileSync(process.env.GITHUB_OUTPUT, 'report=true\n');
-} catch {
-  console.warn('::warning::Could not export the BundleWatch report.');
+} catch (error) {
+  // Raw messages can include fragments of the PR event or local file paths.
+  const reason = error?.code ?? error?.name ?? 'unknown error';
+  console.warn(
+    `::warning::Could not export the BundleWatch report. Failed to ${operation} (${reason}).`,
+  );
 }

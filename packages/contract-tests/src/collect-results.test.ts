@@ -91,7 +91,30 @@ test('an existing report cannot be uploaded on export failure or mask the verdic
   assert.equal(outcome.status, 0);
   assert.equal(readFileSync(report, 'utf8'), 'old');
   assert.equal(existsSync(env.GITHUB_OUTPUT), false);
-  assert.match(outcome.stderr.join(' '), /Could not export/);
+  assert.match(
+    outcome.stderr.join(' '),
+    /::warning::Could not export.*write the report file.*EEXIST/,
+  );
+});
+
+test('an unreadable event identifies the input and preserves a failing size check', async () => {
+  const { env, report, collect } = fixture('1B');
+  env.GITHUB_EVENT_PATH += '.missing';
+  const outcome = await collect();
+  assert.equal(outcome.status, 1);
+  assert.equal(existsSync(report), false);
+  assert.equal(existsSync(env.GITHUB_OUTPUT), false);
+  assert.match(outcome.stderr.join(' '), /::warning::Could not export.*GITHUB_EVENT_PATH.*ENOENT/);
+});
+
+test('invalid event JSON warns without printing its contents', async () => {
+  const { env, collect } = fixture('10B');
+  writeFileSync(env.GITHUB_EVENT_PATH, 'private-event-data');
+  const outcome = await collect();
+  assert.equal(outcome.status, 0);
+  assert.equal(existsSync(env.GITHUB_OUTPUT), false);
+  assert.match(outcome.stderr.join(' '), /GITHUB_EVENT_PATH.*SyntaxError/);
+  assert.doesNotMatch(outcome.stderr.join(' '), /private-event-data/);
 });
 
 test('an invalid configuration fails without an upload', async () => {
