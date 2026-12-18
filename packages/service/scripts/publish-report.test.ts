@@ -10,10 +10,11 @@ const repository = 'owner/repo';
 const repo = { full_name: repository };
 const token = 'secret-token';
 
-function fixture() {
+function fixture(workflowFile = 'ci.yml', prefix?: string) {
   const run = {
     id: 123,
-    path: '.github/workflows/ci.yml',
+    workflow_id: 42,
+    path: `.github/workflows/${workflowFile}`,
     event: 'pull_request',
     conclusion: 'success',
     repository: repo,
@@ -37,7 +38,7 @@ function fixture() {
     baseSha: 'base',
     buildSha: 'merge',
     payload: {
-      details: {},
+      details: { prefix },
       results: {
         status: 'pass',
         summary: 'Passed',
@@ -57,7 +58,7 @@ function fixture() {
   assert.ok(file);
   const artifact = {
     id: 29,
-    name: 'bundlewatch-2.json',
+    name: prefix ? `bundlewatch-${prefix}-2.json` : 'bundlewatch-2.json',
     expired: false,
     size_in_bytes: 420,
     workflow_run: { id: 123, head_sha: 'head' },
@@ -68,7 +69,9 @@ function fixture() {
     status: 201,
   };
   const storage = 'https://storage.example/measurements';
+  const requests: (string | URL)[] = [];
   async function request(url: string | URL, init: RequestInit) {
+    requests.push(url);
     const bytes = options.bytes ?? JSON.stringify(report);
     if (url instanceof URL) {
       assert.equal(url.href, storage);
@@ -87,7 +90,7 @@ function fixture() {
       return new Response('{}', { status: options.status });
     }
     switch (path) {
-      case '/actions/runs/123/artifacts?name=bundlewatch-2.json': {
+      case `/actions/runs/123/artifacts?name=${artifact.name}`: {
         const digest =
           options.digest ?? 'sha256:' + createHash('sha256').update(bytes).digest('hex');
         const artifacts = options.missing ? [] : [{ digest, ...artifact }];
@@ -99,14 +102,14 @@ function fixture() {
         return Response.json(pr);
       case '/git/ref/pull/17/merge':
         return Response.json({ object: { sha: 'merge' } });
-      case '/actions/workflows/ci.yml/runs?event=pull_request&branch=feature%2Fa&per_page=1':
+      case '/actions/workflows/42/runs?event=pull_request&branch=feature%2Fa&per_page=1':
         return Response.json({ workflow_runs: [latest] });
       default:
         assert.fail(`Unexpected request ${path}`);
     }
   }
-  const publish = () => publishReport({ repository, run, token, request });
-  return { run, pr, latest, artifact, report, file, options, writes, publish };
+  const publish = () => publishReport({ repository, run, token, request, workflowFile, prefix });
+  return { run, pr, latest, artifact, report, file, options, requests, writes, publish };
 }
 
 type Changes = Record<string, (context: ReturnType<typeof fixture>) => void>;
@@ -130,9 +133,8 @@ test('creates and updates the same HTML artifact, using GitHub for identity', as
 });
 
 test('a failed size check still publishes every failure under its prefix', async () => {
-  const { run, report, publish, writes } = fixture();
+  const { run, report, publish, writes } = fixture('bundlewatch.yml', 'store');
   run.conclusion = 'failure';
-  report.payload.details.prefix = 'store';
   report.payload.results = {
     status: 'fail',
     summary: 'failed',
@@ -146,8 +148,38 @@ test('a failed size check still publishes every failure under its prefix', async
   };
   await publish();
   assert.ok(writes[0]);
-  assert.equal(writes[0].path, '/pulls/17/artifacts/bundlewatch-store');
+  assert.equal(writes[0].path, '/pulls/17/artifacts/store-bundlewatch');
   assert.match(writes[0].body, /6 files are over their limits.*file-5.js/s);
+});
+
+test('two apps in one workflow publish separate reports even with a trailing underscore', async () => {
+  const shop = fixture('Frontend checks.yaml', 'shop');
+  const admin = fixture('Frontend checks.yaml', 'admin_');
+  await Promise.all([shop.publish(), admin.publish()]);
+  assert.equal(shop.writes[0]?.path, '/pulls/17/artifacts/shop-bundlewatch');
+  assert.equal(admin.writes[0]?.path, '/pulls/17/artifacts/admin_-bundlewatch');
+});
+
+for (const prefix of ['admin', undefined]) {
+  test(`a PR cannot redirect the ${prefix ?? 'default'} publisher to another app`, async () => {
+    const { report, publish, writes } = fixture('ci.yml', prefix);
+    report.payload.details.prefix = 'shop';
+    assert.match(await publish(), /mismatched application prefix/);
+    assert.deepEqual(writes, []);
+  });
+}
+
+test('rejects an invalid caller prefix before looking up the upload', async () => {
+  const { publish, requests } = fixture('ci.yml', 'app&name=other');
+  await assert.rejects(publish(), /prefix/);
+  assert.deepEqual(requests, []);
+});
+
+test('publishes limits without a baseline', async () => {
+  const { file, publish, writes } = fixture('bundlewatch.yml');
+  file.baseBranchSize = 0;
+  await publish();
+  assert.match(writes[0]?.body ?? '', /No baseline available/);
 });
 
 for (const [reason, change] of Object.entries({

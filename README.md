@@ -39,6 +39,8 @@ Run `npx bundlewatch` after your build.
 
 To report results on pull requests, see [GitHub Actions setup](https://bundlewatch.io/guide/using-bundlewatch#github-actions). The [documentation](https://bundlewatch.io) also covers other CI providers, configuration options, the Node.js API and [migrating from 0.x](https://bundlewatch.io/guide/migrating-to-v1).
 
+To review file sizes and remaining budgets in GitHub's **Artifacts** tab, see [Pull request reports](packages/website/docs/en/guide/pull-request-reports.md). The optional publisher uses the built-in Actions token. The CLI needs `--report-json`, which is unavailable in 1.2.0 and earlier.
+
 ## Repository layout
 
 | Path                                                 | What it is                                                                 | Ships as                                                          |

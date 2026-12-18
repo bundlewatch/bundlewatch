@@ -34,9 +34,11 @@ bundlewatch runs in many CI pipelines that pin old versions, and results links l
 - If a change is intentional, add it to [MIGRATION.md](MIGRATION.md) and to the "documented differences" in `packages/contract-tests`.
 - Ports of the libraries 0.x depended on (`bytes`, `ci-env`, `glob`, `gzip-size`, `brotli-size`, `jsonpack`) are tested against the original packages. Keep those tests passing.
 
-## Pull request report pilot
+## Pull request reports
 
-On same-repository PRs, the [size job](.github/workflows/ci.yml) uploads measurements as a JSON file with one-day retention, even when a file exceeds its budget. The [publisher](.github/workflows/publish-bundle-report.yml) runs from the default branch after CI. It verifies the run and the current PR revisions, then renders the report from the JSON. Only that job gets permission to write pull requests. Keep PR code and dependencies out of it.
+On same-repository PRs, the [size job](.github/workflows/ci.yml) uploads measurements as a JSON file with one-day retention, even when a file exceeds its budget. The [default branch workflow](.github/workflows/publish-bundle-report.yml) calls the same [reusable publisher](.github/workflows/publish-report.yml) we document for [other repositories](packages/website/docs/en/guide/pull-request-reports.md). It verifies the run and the current PR revisions, then renders the report from the JSON. Only that job gets permission to write pull requests. Keep PR code and dependencies out of it.
+
+The publisher must check out the repository and commit of the called workflow (`job.workflow_repository` and `job.workflow_sha`). The GitHub event and token belong to the caller. Test a release from a different repository using its full commit SHA, including an over-budget build and a second push to the same PR. The CLI and workflow use the same release tag.
 
 To view the report, [enable Pull Request Artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts) and open the PR’s **Artifacts** tab. Forks and Dependabot PRs skip publication. A missing report does not change the size verdict. Check the **Publish bundle report** run for warnings or a stale revision. Maintainers can disable that workflow without changing CI, branch baselines or hosted results links.
 
