@@ -131,7 +131,7 @@ jobs:
         if: github.event_name == 'pull_request'
         id: measure
         working-directory: packages/bundlewatch
-        run: node scripts/check-size.mjs "$RUNNER_TEMP/bundlewatch-$GITHUB_RUN_ATTEMPT.json"
+        run: node scripts/check-size.ts "$RUNNER_TEMP/bundlewatch-$GITHUB_RUN_ATTEMPT.json"
         env:
           BUNDLEWATCH_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

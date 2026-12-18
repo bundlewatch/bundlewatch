@@ -56,6 +56,16 @@ export type ResultsPayload = {
   results: AnalyzeResult;
 };
 
+/** JSON passed from the PR size check to the trusted report publisher. */
+export type PullRequestReport = {
+  version: 1;
+  headSha: string;
+  baseSha: string;
+  buildSha: string;
+  compare: boolean;
+  payload: ResultsPayload;
+};
+
 /** Body of `POST /store/lookup`. */
 export type LookupRequest = {
   prefix?: string | undefined;

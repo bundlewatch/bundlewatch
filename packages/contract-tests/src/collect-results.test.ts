@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 
 import { createProject, runCli, startWorld, type World } from './harness.ts';
 
-const script = path.resolve(import.meta.dirname, '../../bundlewatch/scripts/check-size.mjs');
+const script = path.resolve(import.meta.dirname, '../../bundlewatch/scripts/check-size.ts');
 let world: World;
 before(async () => {
   world = await startWorld();
