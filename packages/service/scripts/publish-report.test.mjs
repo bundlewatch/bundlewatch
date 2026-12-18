@@ -20,13 +20,13 @@ function fixture() {
     head_branch: 'feature/a',
     run_attempt: 2,
     actor: { login: 'author' },
-    pull_requests: [{ number: 17, base: { ref: 'main' } }],
+    pull_requests: [{ number: 17, base: { ref: 'stack-parent' } }],
   };
   const pr = {
     state: 'open',
     user: { login: 'author' },
     head: { repo, sha: 'head', ref: run.head_branch },
-    base: { repo, sha: 'base', ref: 'main' },
+    base: { repo, sha: 'base', ref: 'stack-parent' },
   };
   const report = {
     version: 1,
@@ -101,7 +101,7 @@ function fixture() {
 
 test('creates and updates the same HTML artifact, using GitHub for identity', async () => {
   const { report, publish, writes, options } = fixture();
-  report.payload.details = { repoOwner: 'evil', repoBranchBase: 'wrong', commitSha: 'wrong' };
+  report.payload.details = { repoOwner: 'evil', repoBranchBase: 'main', commitSha: 'wrong' };
   await publish();
   options.status = 200;
   await publish();
@@ -113,7 +113,7 @@ test('creates and updates the same HTML artifact, using GitHub for identity', as
   assert.equal(commit_oid, 'head');
   assert.match(body, /PR head.*head.*Built.*merge.*Changes from main/s);
   assert.match(body, /&lt;script&gt;/);
-  assert.doesNotMatch(body, /evil|wrong|<script>|secret-token/);
+  assert.doesNotMatch(body, /evil|wrong|stack-parent|<script>|secret-token/);
 });
 
 test('a failed size check still publishes every failure under its prefix', async () => {

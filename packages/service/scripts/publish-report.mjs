@@ -54,7 +54,7 @@ async function readReport(response, artifact) {
   ) {
     throw new Error('Inconsistent file results');
   }
-  return { ...report, prefix: details.prefix, results };
+  return { ...report, prefix: details.prefix, repoBranchBase: details.repoBranchBase, results };
 }
 
 // Keep signed URLs, response bodies and validation errors out of Actions logs.
@@ -112,8 +112,10 @@ export async function publishReport({ repository, run, token, request = fetch })
   const download = await request(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   const report = await readReport(download, artifact);
 
-  const { prefix, results, compare, buildSha } = report;
-  const details = { prefix, repoBranchBase: target.base.ref, commitSha: run.head_sha };
+  // The baseline label is display-only. Stacked PRs may compare with main
+  // while targeting the previous branch. Verify the actual base separately.
+  const { prefix, repoBranchBase, results, compare, buildSha } = report;
+  const details = { prefix, repoBranchBase, commitSha: run.head_sha };
   const body = renderResultsArtifact({ details, results }, { compare, buildSha });
   if (Buffer.byteLength(body) > MAX_BYTES) throw new Error('Rendered report too large');
 
