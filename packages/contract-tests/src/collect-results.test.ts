@@ -22,7 +22,7 @@ const fixture = (maxSize: string) => {
     }),
     'file.js': '12345',
     'event.json': JSON.stringify({
-      pull_request: { base: { sha: 'base' }, head: { sha: 'head' } },
+      pull_request: { base: { sha: 'base', ref: 'stack-parent' }, head: { sha: 'head' } },
     }),
   });
   const report = path.join(cwd, 'report.json');
@@ -64,7 +64,7 @@ for (const maxSize of ['10B', '1B']) {
       buildSha: 'merge',
       compare: true,
       payload: {
-        details: {},
+        details: { repoBranchBase: 'main' },
         results: {
           status: outcome.status ? 'fail' : 'pass',
           summary: data.payload.results.summary,
