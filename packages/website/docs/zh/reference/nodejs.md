@@ -102,6 +102,7 @@ const { STATUSES } = require('bundlewatch')
 | `FileConfig`        | `files` 中的一项                                 |
 | `CiConfig`          | `ci` 对象                                        |
 | `BundlewatchResult` | `bundlewatch()` 的返回结果，参见 [结果](#result) |
+| `BundlewatchReport` | 导出的 [JSON 报告](#json-report)                 |
 | `FileResult`        | `fullResults` 中的一项                           |
 | `Status`            | `'pass'`、`'warn'`、`'fail'` 或 `'removed'`      |
 

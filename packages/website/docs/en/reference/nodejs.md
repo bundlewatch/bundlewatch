@@ -102,6 +102,7 @@ Both builds include type declarations. Besides `bundlewatch` and `STATUSES`, the
 | `FileConfig`        | An entry in `files`                                     |
 | `CiConfig`          | The `ci` object                                         |
 | `BundlewatchResult` | What `bundlewatch()` resolves to, see [Result](#result) |
+| `BundlewatchReport` | The exported [JSON report](#json-report)                |
 | `FileResult`        | An entry in `fullResults`                               |
 | `Status`            | `'pass'`, `'warn'`, `'fail'` or `'removed'`             |
 

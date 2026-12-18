@@ -50,7 +50,7 @@ const run = async (config: ResolvedConfig): Promise<BundlewatchResult> => {
  */
 const bundlewatch = async (
   customConfig?: BundlewatchConfig,
-  { reportJson }: { reportJson?: string } = {},
+  { reportJson }: { reportJson?: string | undefined } = {},
 ): Promise<BundlewatchResult> => {
   const config = resolveConfig(customConfig);
   const github = new GitHubStatusReporter({
