@@ -69,7 +69,9 @@ function fixture(workflowFile = 'ci.yml', prefix?: string) {
     status: 201,
   };
   const storage = 'https://storage.example/measurements';
+  const requests: (string | URL)[] = [];
   async function request(url: string | URL, init: RequestInit) {
+    requests.push(url);
     const bytes = options.bytes ?? JSON.stringify(report);
     if (url instanceof URL) {
       assert.equal(url.href, storage);
@@ -107,7 +109,7 @@ function fixture(workflowFile = 'ci.yml', prefix?: string) {
     }
   }
   const publish = () => publishReport({ repository, run, token, request, workflowFile, prefix });
-  return { run, pr, latest, artifact, report, file, options, writes, publish };
+  return { run, pr, latest, artifact, report, file, options, requests, writes, publish };
 }
 
 type Changes = Record<string, (context: ReturnType<typeof fixture>) => void>;
@@ -168,8 +170,9 @@ for (const prefix of ['admin', undefined]) {
 }
 
 test('rejects an invalid caller prefix before looking up the upload', async () => {
-  const { publish } = fixture('ci.yml', 'app&name=other');
+  const { publish, requests } = fixture('ci.yml', 'app&name=other');
   await assert.rejects(publish(), /prefix/);
+  assert.deepEqual(requests, []);
 });
 
 test('publishes limits without a baseline', async () => {
