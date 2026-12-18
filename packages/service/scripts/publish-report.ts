@@ -1,16 +1,55 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+import type { FileResult, PullRequestReport } from '@bundlewatch/core';
+
 import { renderResultsArtifact } from '../src/pages/results-artifact.ts';
-import { validateResultsPayload } from '../src/validators.ts';
+import { type ResultsFile, validateResultsPayload } from '../src/validators.ts';
+
+// Only the fields used from the workflow_run event and GitHub REST responses.
+type Repository = { full_name: string };
+type RunAttempt = { id: number; run_attempt: number };
+type WorkflowRun = RunAttempt & {
+  event: string;
+  path: string;
+  conclusion: string;
+  repository: Repository;
+  head_repository: Repository | null;
+  head_sha: string;
+  head_branch: string;
+  actor: { login: string };
+  pull_requests: { number: number; base: { ref: string } }[];
+};
+type Artifact = {
+  id: number;
+  name: string;
+  expired: boolean;
+  size_in_bytes: number;
+  digest: string | null;
+  workflow_run: { id: number; head_sha: string } | null;
+};
+type PullRequest = {
+  state: string;
+  user: { login: string };
+  head: { repo: Repository | null; sha: string; ref: string };
+  base: { repo: Repository; sha: string; ref: string };
+};
+
+type PublishOptions = {
+  repository: string;
+  run: WorkflowRun;
+  token: string;
+  request?: (url: string | URL, init: RequestInit) => Promise<Response>;
+};
 
 // Local limits for the pilot. Treat the file as untrusted even on our own PRs.
 const MAX_BYTES = 512 * 1024;
-const validSize = (n) => Number.isSafeInteger(n) && n >= 0;
+const validSize = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
 // Hosted results also accept legacy shapes. The pilot only accepts the
 // measurements and verdicts produced by this repository's current CLI.
-function validFile(file, compare) {
+function validFile(file: ResultsFile, compare: boolean): file is FileResult {
   if (file.error) {
     return (
       file.status === 'fail' &&
@@ -27,9 +66,9 @@ function validFile(file, compare) {
   return file.status === (over ? 'fail' : 'pass');
 }
 
-async function readReport(response, artifact) {
+async function readReport(response: Response, artifact: Artifact): Promise<PullRequestReport> {
   if (!response.ok || !response.body) throw new Error('Download failed');
-  const chunks = [];
+  const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
@@ -39,28 +78,50 @@ async function readReport(response, artifact) {
   const bytes = Buffer.concat(chunks);
   const digest = createHash('sha256').update(bytes).digest('hex');
   if (artifact.digest !== `sha256:${digest}`) throw new Error('Report digest mismatch');
-  const report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (report.version !== 1 || typeof report.compare !== 'boolean') {
-    throw new Error('Invalid report version or comparison mode');
+  const report: Record<keyof PullRequestReport, unknown> = JSON.parse(
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+  );
+  const { version, compare, headSha, baseSha, buildSha } = report;
+  if (
+    version !== 1 ||
+    typeof compare !== 'boolean' ||
+    typeof headSha !== 'string' ||
+    typeof baseSha !== 'string' ||
+    typeof buildSha !== 'string'
+  ) {
+    throw new Error('Invalid report metadata');
   }
 
   const { details, results } = validateResultsPayload(report.payload);
-  const { fullResults } = results;
-  const failed = fullResults.some((file) => file.status === 'fail');
+  const { fullResults, summary } = results;
+  const status = fullResults.some((file) => file.status === 'fail') ? 'fail' : 'pass';
   if (
     !fullResults.length ||
-    results.status !== (failed ? 'fail' : 'pass') ||
-    !fullResults.every((file) => validFile(file, report.compare))
+    results.status !== status ||
+    !fullResults.every((file) => validFile(file, compare))
   ) {
     throw new Error('Inconsistent file results');
   }
-  return { ...report, prefix: details.prefix, repoBranchBase: details.repoBranchBase, results };
+  return {
+    version,
+    headSha,
+    baseSha,
+    buildSha,
+    compare,
+    payload: { details, results: { status, summary, fullResults } },
+  };
 }
 
 // Keep signed URLs, response bodies and validation errors out of Actions logs.
 class GitHubError extends Error {}
 
-export async function publishReport({ repository, run, token, request = fetch }) {
+export async function publishReport({
+  repository,
+  run,
+  token,
+  request = fetch,
+}: PublishOptions): Promise<string> {
+  const target = run.pull_requests?.[0];
   if (
     run.event !== 'pull_request' ||
     run.path !== '.github/workflows/ci.yml' ||
@@ -68,12 +129,12 @@ export async function publishReport({ repository, run, token, request = fetch })
     run.repository.full_name !== repository ||
     run.head_repository?.full_name !== repository ||
     run.actor.login === 'dependabot[bot]' ||
+    !target ||
     run.pull_requests.length !== 1
   )
     return 'Skipped ineligible CI run';
 
-  const [target] = run.pull_requests;
-  const api = async (path, options = {}, expected = [200]) => {
+  const api = async (path: string, options: RequestInit = {}, expected = [200]) => {
     const response = await request(`https://api.github.com/repos/${repository}${path}`, {
       headers: {
         authorization: `Bearer ${token}`,
@@ -90,11 +151,13 @@ export async function publishReport({ repository, run, token, request = fetch })
     }
     return response;
   };
-  const get = async (path) => (await api(path)).json();
+  const get = async <T>(path: string) => (await api(path)).json() as Promise<T>;
 
   // archive:false uploads use the same download route but return raw bytes.
   const name = `bundlewatch-${run.run_attempt}.json`;
-  const list = await get(`/actions/runs/${run.id}/artifacts?name=${name}`);
+  const list = await get<{ total_count: number; artifacts: Artifact[] }>(
+    `/actions/runs/${run.id}/artifacts?name=${name}`,
+  );
   const [artifact] = list.artifacts;
   if (
     list.total_count !== 1 ||
@@ -106,7 +169,9 @@ export async function publishReport({ repository, run, token, request = fetch })
     return 'Skipped missing or ambiguous measurements';
   if (artifact.size_in_bytes > MAX_BYTES) throw new Error('Report too large');
   const redirect = await api(`/actions/artifacts/${artifact.id}/zip`, {}, [302]);
-  const url = new URL(redirect.headers.get('location'));
+  const location = redirect.headers.get('location');
+  if (!location) throw new Error('Missing download URL');
+  const url = new URL(location);
   if (url.protocol !== 'https:') throw new Error('Invalid download URL');
   // The signed storage URL must never receive the workflow token.
   const download = await request(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
@@ -114,9 +179,10 @@ export async function publishReport({ repository, run, token, request = fetch })
 
   // The baseline label is display-only. Stacked PRs may compare with main
   // while targeting the previous branch. Verify the actual base separately.
-  const { prefix, repoBranchBase, results, compare, buildSha } = report;
+  const { compare, buildSha, payload } = report;
+  const { prefix, repoBranchBase } = payload.details;
   const details = { prefix, repoBranchBase, commitSha: run.head_sha };
-  const body = renderResultsArtifact({ details, results }, { compare, buildSha });
+  const body = renderResultsArtifact({ details, results: payload.results }, { compare, buildSha });
   if (Buffer.byteLength(body) > MAX_BYTES) throw new Error('Rendered report too large');
 
   // A delayed run can finish after a newer push, rerun, or base change.
@@ -124,9 +190,11 @@ export async function publishReport({ repository, run, token, request = fetch })
   // The 2026 API omits merge_commit_sha on open PRs. The merge ref is
   // the commit checked out by the pull_request size job.
   const [pr, merge, latest] = await Promise.all([
-    get(`/pulls/${target.number}`),
-    get(`/git/ref/pull/${target.number}/merge`),
-    get(`/actions/workflows/ci.yml/runs?event=pull_request&branch=${branch}&per_page=1`),
+    get<PullRequest>(`/pulls/${target.number}`),
+    get<{ object: { sha: string } }>(`/git/ref/pull/${target.number}/merge`),
+    get<{ workflow_runs: RunAttempt[] }>(
+      `/actions/workflows/ci.yml/runs?event=pull_request&branch=${branch}&per_page=1`,
+    ),
   ]);
   const [current] = latest.workflow_runs;
   if (
@@ -160,14 +228,13 @@ export async function publishReport({ repository, run, token, request = fetch })
 
 if (import.meta.main) {
   try {
-    const { workflow_run: run } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    console.log(
-      await publishReport({
-        repository: process.env.GITHUB_REPOSITORY,
-        run,
-        token: process.env.GH_TOKEN,
-      }),
+    const { GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GH_TOKEN } = process.env;
+    if (!GITHUB_EVENT_PATH || !GITHUB_REPOSITORY || !GH_TOKEN)
+      throw new Error('Missing workflow inputs');
+    const { workflow_run: run }: { workflow_run: WorkflowRun } = JSON.parse(
+      readFileSync(GITHUB_EVENT_PATH, 'utf8'),
     );
+    console.log(await publishReport({ repository: GITHUB_REPOSITORY, run, token: GH_TOKEN }));
   } catch (error) {
     const reason = error instanceof GitHubError ? ` ${error.message}.` : '';
     console.warn(
