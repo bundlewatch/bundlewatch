@@ -9,10 +9,11 @@ import {
 import { type BundlewatchConfig, type ResolvedConfig, resolveConfig } from './config.ts';
 import { logger } from './logger.ts';
 import { measureFiles } from './measure.ts';
+import { writeReport } from './report-json.ts';
 import { ServiceClient } from './service-client.ts';
 import { USER_AGENT } from './version.ts';
 
-export type { FileResult, Status } from '@bundlewatch/core';
+export type { BundlewatchReport, FileResult, Status } from '@bundlewatch/core';
 export type { BundlewatchConfig, CiConfig, FileConfig } from './config.ts';
 export { ValidationError } from './errors.ts';
 export { STATUSES };
@@ -47,7 +48,10 @@ const run = async (config: ResolvedConfig): Promise<BundlewatchResult> => {
  * Measures the configured files, compares them with the baseline unless
  * `compare` is `false`, and reports to GitHub.
  */
-const bundlewatch = async (customConfig?: BundlewatchConfig): Promise<BundlewatchResult> => {
+const bundlewatch = async (
+  customConfig?: BundlewatchConfig,
+  { reportJson }: { reportJson?: string } = {},
+): Promise<BundlewatchResult> => {
   const config = resolveConfig(customConfig);
   const github = new GitHubStatusReporter({
     ...config.ci,
@@ -75,6 +79,7 @@ const bundlewatch = async (customConfig?: BundlewatchConfig): Promise<Bundlewatc
     } else {
       await github.pass({ message: results.summary, url: results.url });
     }
+    if (reportJson !== undefined) writeReport(reportJson, results, config);
     return results;
   } catch (error) {
     const message = error instanceof Error ? error.message : '';

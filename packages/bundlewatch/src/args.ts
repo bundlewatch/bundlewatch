@@ -12,6 +12,7 @@ export type ParsedArgs = {
     help?: true;
     version?: true;
     compare?: false;
+    'report-json'?: string;
   };
   positionals: string[];
 };
@@ -54,6 +55,14 @@ export const parseCliArgs = (argv: string[]): ParsedArgs => {
     }
 
     const [flag = '', inline] = arg.split(/=(.*)/s);
+    if (flag === '--report-json') {
+      const next = argv[i + 1];
+      const path = inline ?? (next?.startsWith('-') ? undefined : next);
+      if (!path) throw new ArgumentError('--report-json needs a path');
+      if (inline === undefined) i++;
+      values['report-json'] = path;
+      continue;
+    }
     if (flag === '--no-compare') {
       if (inline !== undefined) {
         throw new ArgumentError(`option '--no-compare' does not take a value`);

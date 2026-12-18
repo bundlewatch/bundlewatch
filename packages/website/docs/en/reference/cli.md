@@ -21,6 +21,7 @@ Run it with `npx bundlewatch` (or your package manager's equivalent) after [inst
 | `--compression [compression]` | Compression for the files given on the command line: `gzip` (default), `brotli` or `none`.                                                                                                                                                                                         |
 | `--normalize [regex]`         | Sets [`normalizeFilenames`](./configuration.md#normalizefilenames) for the files given on the command line.                                                                                                                                                                        |
 | `--no-compare`                | Checks size limits without requesting or comparing with the base branch's baseline. Sets [`compare: false`](./configuration.md#compare) with every configuration source. Requires BundleWatch 1.2.0 or later.                                                                      |
+| `--report-json <path>`        | Write a [JSON report](#json-report) to a new file, including when the size check fails.                                                                                                                                                                                            |
 | `-V, --version`               | Output the version number                                                                                                                                                                                                                                                          |
 | `-h, --help`                  | Output usage information                                                                                                                                                                                                                                                           |
 
@@ -30,6 +31,28 @@ Run it with `npx bundlewatch` (or your package manager's equivalent) after [inst
 - Without a value: with file globs, `--max-size` means no limit, and `--compression` or `--normalize` stops the run with an error. Without file globs, `--config` stops the run with an error.
 - `--` ends the options: every argument after it is a glob.
 - An unknown option prints `unknown option '…'` and exits with code 1.
+
+## JSON report
+
+Check `npx bundlewatch --help` for `--report-json` first. BundleWatch 1.2.0 and earlier don't have this option.
+
+```sh
+npx bundlewatch --report-json sizes.json
+```
+
+Choose a new path relative to the working directory or an absolute path. The parent directory must exist. To repeat the command, remove the previous file or use a fresh path. BundleWatch measures once and writes the report even if a file exceeds its limit. A configuration error produces no report. An export failure warns and preserves the size check's exit code.
+
+The [Node.js API](./nodejs.md#json-report) exports the same `BundlewatchReport` format.
+
+| Field                            | Contents in version 1                                                                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`                        | The number `1`                                                                                                                                     |
+| `compare`                        | Whether comparison was enabled. A baseline may still be unavailable.                                                                               |
+| `payload.details`                | The optional application `prefix` and comparison branch `repoBranchBase`                                                                           |
+| `payload.results`                | `status`, `summary` and `fullResults` from the [result](./nodejs.md#result), with per-file `message` omitted and unlimited sizes encoded as `null` |
+| `headSha`, `baseSha`, `buildSha` | Only on GitHub Actions `pull_request` events. The PR head, target commit and workflow's `GITHUB_SHA` (normally the test merge).                    |
+
+The file includes paths and measurement errors. It excludes the hosted URL, credentials and file contents. On GitHub Actions, the step sets the output `report=true` after a successful write. Check that output before uploading the file so a failed export can't upload a previous report.
 
 ## Examples
 

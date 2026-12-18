@@ -24,6 +24,14 @@ Like the CLI, the API posts GitHub statuses and compares with and saves baseline
 
 Unlike the CLI, it accepts an empty `files`. Nothing is measured and the result is `'pass'`, but a tracked-branch build with a token still saves, which replaces the baseline with an empty one.
 
+## JSON report
+
+Pass a new file path in the second argument to export a [JSON report](./cli.md#json-report). The returned result stays the same. TypeScript users can import the `BundlewatchReport` type for the file contents.
+
+```js
+const results = await bundlewatch(config, { reportJson: 'sizes.json' })
+```
+
 ## CommonJS
 
 In CommonJS code, use the `default` export:

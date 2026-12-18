@@ -18,6 +18,7 @@ Options:
   --compression [compression]  specify which compression algorithm to use
   --normalize [regex]          normalize filenames via regex, any match will be removed
   --no-compare                 check size limits without comparing with a baseline
+  --report-json <path>         write size results to a new JSON file
   -V, --version                output the version number
   -h, --help                   output usage information
 
@@ -75,7 +76,7 @@ const main = async (argv: string[]): Promise<number> => {
     return 1;
   }
 
-  return printReport(await bundlewatch(config));
+  return printReport(await bundlewatch(config, { reportJson: values['report-json'] }));
 };
 
 try {
