@@ -11,6 +11,7 @@ pnpm --filter @bundlewatch/website dev       # start the dev server
 pnpm --filter @bundlewatch/website build     # build into packages/website/docs/.vitepress/dist
 pnpm --filter @bundlewatch/website preview   # serve the built site locally
 bash packages/website/scripts/build.sh       # the production build, with the latest release in the nav
+node packages/website/scripts/og-image.mjs   # redraw the link preview image (needs Google Chrome)
 node packages/website/scripts/check-deployment.mjs <url>  # check a deployed copy of the site
 ```
 
@@ -28,6 +29,7 @@ docs/
       zh.mjs           # Chinese nav, sidebar and "Edit this page" link
     llms.mjs           # writes llms.txt, llms-full.txt and a Markdown copy of each page
     check-anchors.mjs  # fails the build on links to headings that don't exist
+    social-meta.mjs    # writes each page's Open Graph tags, for link previews
     theme/
       index.mjs        # default theme, plus tabs, medium-zoom and the custom components below
       custom.css       # theme overrides (plain CSS with native nesting)
@@ -56,6 +58,12 @@ Every build also writes, from the English pages and following [llmstxt.org](http
 VitePress-only syntax (containers, code groups, heading anchors, HTML images) becomes plain Markdown, and links become absolute. A page appears in these files once it is in the English sidebar, so give every page a `title` and `description`. These files only exist in builds, not with the dev server: check them in `docs/.vitepress/dist` after a build.
 
 The [getting started guide](docs/en/guide/getting-started.md#set-up-with-an-ai-agent) and the [migration guide](docs/en/guide/migrating-to-v1.md#upgrade-with-an-ai-agent) have prompts for coding agents, which point at these files. Keep the prompts in step with the pages they describe.
+
+## Link previews
+
+Social networks and chat apps preview a link to the site with the page's title and description, and `public/og-image.png`. [`social-meta.mjs`](docs/.vitepress/social-meta.mjs) adds the tags they read to every page, except the 404 page. Like the files above, the tags only exist in builds.
+
+[`scripts/og-image.mjs`](scripts/og-image.mjs) draws the image from the logo, the font of the service's pages and the limit gauges of the results page. These sites cache the image by its URL, so give a changed image a new file name, and update it in `og-image.mjs` and `social-meta.mjs`.
 
 ## Version in the nav
 

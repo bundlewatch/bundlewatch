@@ -68,10 +68,18 @@ const results = await Promise.all([
   check("/this-file-does-not-exist.txt", { status: 404, type: "text/html" }),
 ]);
 
-const asset = /\/assets\/[^"]+\.js/.exec(await results[0].response.text())?.[0];
+const home = await results[0].response.text();
+const asset = /\/assets\/[^"]+\.js/.exec(home)?.[0];
 if (asset) {
   results.push(await check(asset, { status: 200, headers: { "cache-control": "immutable" } }));
 }
+// The tag has the production URL: check that this copy of the site has the image too.
+const image = /<meta property="og:image" content="([^"]+)"/.exec(home)?.[1];
+results.push(
+  image
+    ? await check(new URL(image).pathname, { status: 200, type: "image/" })
+    : { path: "/", problems: ["no og:image tag"] },
+);
 if (pages.length === 0) {
   results.push({ path: "/sitemap.xml", problems: ["no pages listed"] });
 }
