@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import type { FileResult, PullRequestReport } from '@bundlewatch/core';
+import { type FileResult, type PullRequestReport, validatePrefix } from '@bundlewatch/core';
 
 import { renderResultsArtifact } from '../src/pages/results-artifact.ts';
 import { type ResultsFile, validateResultsPayload } from '../src/validators.ts';
@@ -10,6 +10,7 @@ import { type ResultsFile, validateResultsPayload } from '../src/validators.ts';
 type Repository = { full_name: string };
 type RunAttempt = { id: number; run_attempt: number };
 type WorkflowRun = RunAttempt & {
+  workflow_id: number;
   event: string;
   path: string;
   conclusion: string;
@@ -39,16 +40,17 @@ type PublishOptions = {
   repository: string;
   run: WorkflowRun;
   token: string;
+  workflowFile: string;
+  prefix?: string;
   request?: (url: string | URL, init: RequestInit) => Promise<Response>;
 };
 
-// Local limits for the pilot. Treat the file as untrusted even on our own PRs.
+// Treat the file as untrusted even on same-repository PRs.
 const MAX_BYTES = 512 * 1024;
 const validSize = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
-// Hosted results also accept legacy shapes. The pilot only accepts the
-// measurements and verdicts produced by this repository's current CLI.
+// Hosted results also accept legacy shapes. Require current CLI measurements.
 function validFile(file: ResultsFile, compare: boolean): file is FileResult {
   if (file.error) {
     return (
@@ -119,12 +121,14 @@ export async function publishReport({
   repository,
   run,
   token,
+  workflowFile,
+  prefix,
   request = fetch,
 }: PublishOptions): Promise<string> {
   const target = run.pull_requests?.[0];
   if (
     run.event !== 'pull_request' ||
-    run.path !== '.github/workflows/ci.yml' ||
+    run.path !== `.github/workflows/${workflowFile}` ||
     !['success', 'failure'].includes(run.conclusion) ||
     run.repository.full_name !== repository ||
     run.head_repository?.full_name !== repository ||
@@ -153,8 +157,12 @@ export async function publishReport({
   };
   const get = async <T>(path: string) => (await api(path)).json() as Promise<T>;
 
-  // archive:false uploads use the same download route but return raw bytes.
-  const name = `bundlewatch-${run.run_attempt}.json`;
+  // Only the trusted caller chooses the app. Bind its upload and PR artifact
+  // to the same prefix, even if a PR changes its BundleWatch configuration.
+  validatePrefix(prefix);
+  const name = prefix
+    ? `bundlewatch-${prefix}-${run.run_attempt}.json`
+    : `bundlewatch-${run.run_attempt}.json`;
   const list = await get<{ total_count: number; artifacts: Artifact[] }>(
     `/actions/runs/${run.id}/artifacts?name=${name}`,
   );
@@ -168,6 +176,7 @@ export async function publishReport({
   )
     return 'Skipped missing or ambiguous measurements';
   if (artifact.size_in_bytes > MAX_BYTES) throw new Error('Report too large');
+  // archive:false uploads use the same download route but return raw bytes.
   const redirect = await api(`/actions/artifacts/${artifact.id}/zip`, {}, [302]);
   const location = redirect.headers.get('location');
   if (!location) throw new Error('Missing download URL');
@@ -180,7 +189,8 @@ export async function publishReport({
   // The baseline label is display-only. Stacked PRs may compare with main
   // while targeting the previous branch. Verify the actual base separately.
   const { compare, buildSha, payload } = report;
-  const { prefix, repoBranchBase } = payload.details;
+  if (payload.details.prefix !== prefix) return 'Skipped mismatched application prefix';
+  const { repoBranchBase } = payload.details;
   const details = { prefix, repoBranchBase, commitSha: run.head_sha };
   const body = renderResultsArtifact({ details, results: payload.results }, { compare, buildSha });
   if (Buffer.byteLength(body) > MAX_BYTES) throw new Error('Rendered report too large');
@@ -193,7 +203,7 @@ export async function publishReport({
     get<PullRequest>(`/pulls/${target.number}`),
     get<{ object: { sha: string } }>(`/git/ref/pull/${target.number}/merge`),
     get<{ workflow_runs: RunAttempt[] }>(
-      `/actions/workflows/ci.yml/runs?event=pull_request&branch=${branch}&per_page=1`,
+      `/actions/workflows/${run.workflow_id}/runs?event=pull_request&branch=${branch}&per_page=1`,
     ),
   ]);
   const [current] = latest.workflow_runs;
@@ -214,7 +224,8 @@ export async function publishReport({
   )
     return 'Skipped stale or mismatched measurements';
 
-  const identifier = prefix ? `bundlewatch-${prefix}` : 'bundlewatch';
+  // GitHub requires a letter or digit at the end. A prefix can end in '-' or '_'.
+  const identifier = prefix ? `${prefix}-bundlewatch` : 'bundlewatch';
   await api(
     `/pulls/${target.number}/artifacts/${identifier}`,
     {
@@ -228,13 +239,22 @@ export async function publishReport({
 
 if (import.meta.main) {
   try {
-    const { GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GH_TOKEN } = process.env;
-    if (!GITHUB_EVENT_PATH || !GITHUB_REPOSITORY || !GH_TOKEN)
+    const { GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GH_TOKEN, BUNDLEWATCH_WORKFLOW_FILE } =
+      process.env;
+    if (!GITHUB_EVENT_PATH || !GITHUB_REPOSITORY || !GH_TOKEN || !BUNDLEWATCH_WORKFLOW_FILE)
       throw new Error('Missing workflow inputs');
     const { workflow_run: run }: { workflow_run: WorkflowRun } = JSON.parse(
       readFileSync(GITHUB_EVENT_PATH, 'utf8'),
     );
-    console.log(await publishReport({ repository: GITHUB_REPOSITORY, run, token: GH_TOKEN }));
+    console.log(
+      await publishReport({
+        repository: GITHUB_REPOSITORY,
+        run,
+        token: GH_TOKEN,
+        workflowFile: BUNDLEWATCH_WORKFLOW_FILE,
+        prefix: process.env.BUNDLEWATCH_REPORT_PREFIX || undefined,
+      }),
+    );
   } catch (error) {
     const reason = error instanceof GitHubError ? ` ${error.message}.` : '';
     console.warn(

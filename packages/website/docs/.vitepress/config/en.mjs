@@ -76,6 +76,7 @@ function sidebarGuide() {
       text: "How to use",
       items: [
         { text: "Running in CI", link: "using-bundlewatch" },
+        { text: "Pull request reports", link: "pull-request-reports" },
         { text: "Using a config file", link: "using-a-config-file" },
         {
           text: "Base and tracked branches",

@@ -76,6 +76,7 @@ function sidebarGuide() {
       text: "如何使用",
       items: [
         { text: "在 CI 中运行", link: "using-bundlewatch" },
+        { text: "Pull Request 报告", link: "pull-request-reports" },
         { text: "使用配置文件", link: "using-a-config-file" },
         {
           text: "基准分支与跟踪分支",

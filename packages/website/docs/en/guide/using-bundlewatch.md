@@ -46,6 +46,8 @@ jobs:
 - The repository, commit, branch and pull request target are detected automatically, including the repository's default branch. On pull requests, the status goes on the pull request's head commit.
 - Pushes to a [tracked branch](./diffing-against-branches-other-than-master.md#tracked-branches) save their results as the new baseline. Pull requests are compared with the baseline of the branch they target.
 
+To show the file breakdown in the PR’s **Artifacts** tab, optionally add [pull request reports](./pull-request-reports.md).
+
 ::: info Pull requests from forks
 GitHub gives pull requests from forks a read-only token, so BundleWatch can't post a status on them, and logs a `403` error from GitHub instead. The job still fails when a file is over its `maxSize`.
 :::
