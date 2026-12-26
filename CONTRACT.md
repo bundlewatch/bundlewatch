@@ -159,6 +159,10 @@ Users see these strings in GitHub statuses, CI logs and the results page.
   - Log prefixes: `[INFO]`, `[WARNING]`, `[ERROR]`, `[FATAL]`, `[DEBUG]`
 - CLI flags: `--config`, `--max-size`, `--compression`, `--normalize`, `--help`. Keep the commander behaviour where `--flag [value]` takes an optional value. `--no-compare`, added in 1.2.0, takes no value.
 
+### Optional JSON report
+
+`--report-json <path>` and the Node API's second argument `{ reportJson: path }` export the same [version 1 format](packages/website/docs/en/reference/cli.md#json-report). Only a completed measurement produces a report, including a failed budget check. Export creates a new file and never replaces an existing one. An export error warns and preserves the original verdict, status requests and Node API result. GitHub Actions gets a `report=true` step output only after the write succeeds.
+
 ### GitHub commit statuses (hard contract)
 
 - Requests are `POST https://api.github.com/repos/{owner}/{repo}/statuses/{sha}` with `Authorization: token <t>`.

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { decodeResultsData } from '@bundlewatch/core';
 
-import bundlewatch, { STATUSES } from './index.ts';
+import bundlewatch, { type BundlewatchReport, STATUSES } from './index.ts';
 import { logger } from './logger.ts';
 import { type RecordedRequest, startFakeServer, withEnv } from './test-helpers.ts';
 
@@ -42,6 +44,32 @@ const statuses = (requests: RecordedRequest[]): unknown[] =>
   requests.filter((request) => request.path.startsWith('/repos/')).map((request) => request.body);
 
 describe('bundlewatch Node API', () => {
+  test('exports the measured result without changing the return value or exposing credentials', async (t) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'bundlewatch-node-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportJson = path.join(dir, 'report.json');
+    const config = {
+      prefix: 'shop',
+      compare: false,
+      bundlewatchServiceHost: null,
+      ci: { githubAccessToken: 'private-token', repoBranchBase: 'stable' },
+      files: [{ path: './test-file-1.jpg' }, { path: './missing.js' }],
+    };
+    const result = await withEnv({}, () => bundlewatch(config, { reportJson }));
+    assert.deepEqual(result, await withEnv({}, () => bundlewatch(config)));
+    const json = readFileSync(reportJson, 'utf8');
+    assert.doesNotMatch(json, /private-token|message|githubAccessToken/);
+    const report: BundlewatchReport = JSON.parse(json);
+    assert.equal(report.version, 1);
+    assert.equal(report.compare, false);
+    assert.equal(report.payload.results.status, 'fail');
+    assert.deepEqual(report.payload.details, { prefix: 'shop', repoBranchBase: 'stable' });
+    assert.equal(report.payload.results.fullResults[0]?.maxSize, null);
+    assert.equal(report.payload.results.fullResults[1]?.error, result.fullResults[1]?.error);
+    assert.equal(result.fullResults[0]?.maxSize, Infinity);
+    assert.ok(result.fullResults[0]?.message);
+  });
+
   test('a prefixed run reports pending and error when the service cannot isolate baselines', async () => {
     const server = await startFakeServer({
       'POST /repos/*': () => ({ status: 201, body: {} }),

@@ -1,8 +1,4 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    // Type-check the CI script before dist exists. Node uses the built package export.
-    "paths": { "bundlewatch": ["./src/index.ts"] }
-  },
-  "include": ["src", "scripts"]
+  "include": ["src"]
 }

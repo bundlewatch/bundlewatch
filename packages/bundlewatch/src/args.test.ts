@@ -80,6 +80,16 @@ describe('parseCliArgs', () => {
     }
   });
 
+  test('requires a path for --report-json without consuming another flag', () => {
+    for (const args of [['--report-json'], ['--report-json='], ['--report-json', '--help']]) {
+      assert.throws(() => parseCliArgs(args), /--report-json needs a path/);
+    }
+    assert.deepEqual(parseCliArgs(['--report-json=a=b.json', '--', '--report-json']), {
+      values: { 'report-json': 'a=b.json' },
+      positionals: ['--report-json'],
+    });
+  });
+
   test('treats everything after -- as positionals', () => {
     assert.deepEqual(parseCliArgs(['--', '--max-size', '-x']), {
       values: {},
